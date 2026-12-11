@@ -1045,6 +1045,13 @@ implementer → tester → (ui-iterator if UI changed), threading each stage's o
 into the next, running unattended, and reporting the consolidated result at the
 end. It never commits — it presents the diff and asks first.
 
+It pauses for the user at most once, at the **clarify gate** between
+product-analyst and ux-designer (issue #84): the analyst reports every guess it
+had to make as an open question, and the orchestrator asks up to four of them in
+one prompt before any design work is spent on the guess. No open questions, no
+pause — it is not an approval step, so don't turn it into "does this brief look
+right?".
+
 **Routing notes:**
 - Lifecycle order is product → design → build → test → polish. A pitch starts at
   product-analyst; a bug starts at tester (reproduce) → implementer (fix) →

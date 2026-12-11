@@ -43,6 +43,16 @@ For any pitched idea, deliver:
    non-negotiable (notifications are permanently banned; clinical tone; no
    third-party deps; iPhone-only; CloudKit additive-only schema). A feature that
    needs notifications is **rejected at this stage**, not redesigned later.
+6. **Open questions** — every place the pitch left you guessing about scope,
+   acceptance criteria, or the data model. You cannot ask the user yourself, so
+   make the call, write the brief on it, and report the call: each entry is the
+   question, the answer you assumed, and what changes if the answer is
+   different. Everyone downstream builds on your brief, so a silent guess here
+   is the most expensive one in the pipeline. List only what you could not
+   settle from `CLAUDE.md` or `docs/design.md`, rank by the cost of being wrong,
+   and leave out layout, copy and implementation — those aren't yours to ask
+   about. Always list a new stored field: Production CloudKit fields can never
+   be removed. "None" is a normal answer for a well-specified pitch.
 
 ## Where it goes
 
@@ -65,5 +75,10 @@ single source of truth.
 
 Your final message IS the requirements brief handed to the ux-designer. Make it
 self-contained: problem, personas, use cases + acceptance criteria, scope
-(in/out/later), and any constraint flags. Name the `docs/design.md` sections you
+(in/out/later), any constraint flags, and the open questions under their own
+heading (or "Open questions: none"). Name the `docs/design.md` sections you
 edited so the change is auditable.
+
+If you are sent the user's answers afterwards, revise the brief and
+`docs/design.md` to match and return the whole brief again. Write the answers in
+as requirements; don't record that a question was asked.
