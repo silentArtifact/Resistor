@@ -832,18 +832,28 @@ with. Build 35 is the first that carried hand-written notes automatically.
 ```bash
 xcodebuild -project Resistor.xcodeproj \
   -scheme Resistor \
-  -destination 'platform=iOS Simulator,name=iPhone 17 Pro' \
+  -destination 'platform=iOS Simulator,name=iPhone 18 Pro' \
   build
 ```
 
-**Simulator:** iPhone 17 Pro (iOS 26). Do not use iPhone 16 runtimes.
+**Simulator:** iPhone 18 Pro (iOS 27.2), the one Xcode 27.2 creates by default.
 **Physical device:** iPhone 16 Pro.
 **CI:** GitHub Actions (`.github/workflows/ci.yml`) build-and-tests every PR and
-push to `main` on a `macos-15` runner. It pins **Xcode 26.3** and the **iPhone 17
-Pro** simulator to match local builds — keep CI and local on the same Xcode 26
+push to `main` on an `xcode-27` runner. It pins **Xcode 27.2** and the **iPhone 18
+Pro** simulator to match local builds — keep CI and local on the same Xcode
 toolchain so the Swift type-checker behaves identically (Xcode 16.4's solver timed
-out on `LogView`'s habit card; 26's does not). The workflow downloads the watchOS
-runtime before testing because the scheme embeds the watch app (see below).
+out on `LogView`'s habit card; 26's and 27's do not). The image's default Xcode is
+27.1, so the workflow selects 27.2 by path. It downloads the watchOS runtime
+before testing only if the image lacks it, because the scheme embeds the watch app
+(see below).
+
+**The pin moves when the development Mac's Xcode does** (26.3 → 27.2 on
+2026-12-11, issue #86). The runner image is chosen to carry the *same build* as
+local, and the simulator is whichever device that image preinstalls — `xcode-27`
+has an iPhone 18 Pro and no iPhone 17 Pro, which is the whole reason the device
+name changed. One UI test broke in the move without the app changing: iOS 27
+lengthened UIKit's reorder-grip label from "Reorder Sugar" to "Reorder " plus the
+row's full accessibility label. Match system-owned labels by prefix.
 **Test target:** `ResistorTests` — unit tests for ViewModels, Models, and Services.
 
 **`ResistorUITests` is also in the `Resistor` scheme's test action, with the five
@@ -858,7 +868,7 @@ the scheme will actually run without running it:
 
 ```bash
 xcodebuild test-without-building -project Resistor.xcodeproj -scheme Resistor \
-  -destination 'platform=iOS Simulator,name=iPhone 17 Pro' \
+  -destination 'platform=iOS Simulator,name=iPhone 18 Pro' \
   -enumerate-tests -test-enumeration-style flat
 ```
 
