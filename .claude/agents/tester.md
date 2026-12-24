@@ -39,7 +39,7 @@ coverage targets) before writing tests.
 3. **Run them and read the real output**:
    ```bash
    xcodebuild test -project Resistor.xcodeproj -scheme Resistor \
-     -destination 'platform=iOS Simulator,name=iPhone 17 Pro' \
+     -destination 'platform=iOS Simulator,name=iPhone 18 Pro' \
      -only-testing:ResistorTests
    ```
    Scope with `-only-testing:` to the relevant class for speed.

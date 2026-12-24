@@ -14,7 +14,7 @@ cd "$(dirname "$0")/.."
 
 PROJECT="Resistor.xcodeproj"
 SCHEME="Resistor"
-SIM_NAME="${RESISTOR_SIM:-iPhone 17 Pro}"
+SIM_NAME="${RESISTOR_SIM:-iPhone 18 Pro}"
 DEST="platform=iOS Simulator,name=${SIM_NAME}"
 DD="build/dd"
 OUT="${1:-build/ui-shots/quick.png}"

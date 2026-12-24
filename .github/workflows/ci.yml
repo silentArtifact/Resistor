@@ -12,25 +12,28 @@ concurrency:
 
 jobs:
   build-and-test:
-    runs-on: macos-15
+    runs-on: xcode-27
     steps:
       - uses: actions/checkout@v5
 
-      # Match the local/dev toolchain (CLAUDE.md): Xcode 26, iPhone 17 Pro /
-      # iOS 26. The macos-15 image ships Xcode 26.3. Keeping CI on the same
-      # Swift compiler as local builds avoids type-checker divergence — Xcode
-      # 16.4's solver timed out on LogView's habit card; 26's does not.
+      # Match the local/dev toolchain (CLAUDE.md): Xcode 27.2, iPhone 18 Pro /
+      # iOS 27.2. The xcode-27 image's default is Xcode 27.1, so select 27.2 by
+      # path. Keeping CI on the same Swift compiler as local builds avoids
+      # type-checker divergence — Xcode 16.4's solver timed out on LogView's
+      # habit card; 26's and 27's do not.
       - name: Select Xcode
-        run: sudo xcode-select -s /Applications/Xcode_26.3.app
+        run: sudo xcode-select -s /Applications/Xcode_27.2.app
 
       # The Resistor scheme embeds the watchOS app (Embed Watch Content), so the
       # iOS test action also builds the watch app and needs the watchOS simulator
       # runtime present (see CLAUDE.md "Build & Development").
       #
-      # Only download it when it is actually missing. The macos-15 pool is not
-      # uniform: on images that already ship the runtime `-downloadPlatform`
-      # short-circuits ("watchOS is already downloaded as universal") and passes,
-      # but on the ones that don't it tries to install and dies with "Unable to
+      # Only download it when it is actually missing. The xcode-27 image lists the
+      # watchOS 27.2 runtime as preinstalled, so this should always skip — but the
+      # guard stays, because the macos-15 pool this job used to run on was not
+      # uniform: on images that already shipped the runtime `-downloadPlatform`
+      # short-circuited ("watchOS is already downloaded as universal") and passed,
+      # but on the ones that didn't it tried to install and died with "Unable to
       # connect to simulator" (exit 70) — which took main red on 2026-08-03 for
       # two pushes running, on a workflow nobody had touched. Listing the runtimes
       # also spins CoreSimulator up before anything needs it. The final grep is
@@ -51,7 +54,7 @@ jobs:
           xcodebuild build-for-testing \
             -project Resistor.xcodeproj \
             -scheme Resistor \
-            -destination 'platform=iOS Simulator,name=iPhone 17 Pro' \
+            -destination 'platform=iOS Simulator,name=iPhone 18 Pro,OS=27.2' \
             -quiet
 
       - name: Test
@@ -59,7 +62,7 @@ jobs:
           xcodebuild test-without-building \
             -project Resistor.xcodeproj \
             -scheme Resistor \
-            -destination 'platform=iOS Simulator,name=iPhone 17 Pro' \
+            -destination 'platform=iOS Simulator,name=iPhone 18 Pro,OS=27.2' \
             -resultBundlePath TestResults.xcresult \
             -quiet
 

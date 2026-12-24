@@ -24,7 +24,7 @@ if [[ "${1:-}" == "--dark" ]]; then DARK=1; fi
 
 PROJECT="Resistor.xcodeproj"
 SCHEME="ResistorUITests"
-SIM_NAME="${RESISTOR_SIM:-iPhone 17 Pro}"
+SIM_NAME="${RESISTOR_SIM:-iPhone 18 Pro}"
 DEST="platform=iOS Simulator,name=${SIM_NAME}"
 RESULT_BUNDLE="build/ui-shots.xcresult"
 OUT_DIR="build/ui-shots"

@@ -437,10 +437,20 @@ final class SnapshotTests: XCTestCase {
         // UIKit draws these off the edit mode this view owns, so they exist only
         // if the binding reached the List. Waited for rather than checked with
         // `.exists`, which samples once and races the rows' layout on a slow runner.
-        XCTAssertTrue(app.buttons["Reorder Sugar"].waitForExistence(timeout: 10),
+        //
+        // Matched by prefix, not by the whole label: the label is UIKit's, and
+        // iOS 27 lengthened it from "Reorder Sugar" to "Reorder " plus the row's
+        // entire accessibility label (description, count and all). An exact match
+        // read that as edit mode not arriving, on a screen where both grips were
+        // drawn.
+        XCTAssertTrue(reorderGrip(app, "Sugar").waitForExistence(timeout: 10),
                       "no reorder grip — edit mode did not reach the List")
-        XCTAssertTrue(app.buttons["Reorder Doomscrolling"].waitForExistence(timeout: 10),
+        XCTAssertTrue(reorderGrip(app, "Doomscrolling").waitForExistence(timeout: 10),
                       "no reorder grip — edit mode did not reach the List")
+    }
+
+    private func reorderGrip(_ app: XCUIApplication, _ habit: String) -> XCUIElement {
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Reorder \(habit)")).firstMatch
     }
 
     private func snapshot(_ app: XCUIApplication, name: String) {

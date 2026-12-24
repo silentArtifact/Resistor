@@ -52,9 +52,9 @@ patterns) and the relevant `docs/design.md` sections before writing.
 3. **Build and verify**:
    ```bash
    xcodebuild -project Resistor.xcodeproj -scheme Resistor \
-     -destination 'platform=iOS Simulator,name=iPhone 17 Pro' build
+     -destination 'platform=iOS Simulator,name=iPhone 18 Pro' build
    ```
-   Use the iPhone 17 Pro (iOS 26) simulator — not iPhone 16 runtimes. Ignore
+   Use the iPhone 18 Pro (iOS 27.2) simulator, the same one CI uses. Ignore
    SourceKit single-file "cannot find type in scope" noise; trust the full
    `xcodebuild` result. If a whole-`body` "unable to type-check in reasonable
    time" appears but the build SUCCEEDS, it's an editor timeout, not a failure.
