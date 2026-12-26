@@ -88,10 +88,7 @@ struct ContentView: View {
         // its own five and then receives five more — every default chip twice.
         // Same repair as the settings singleton above, for the same reason.
         if contextTags.isEmpty {
-            let defaults = ["Stressed", "Bored", "Alone", "On Phone", "With Friends"]
-            for name in defaults {
-                modelContext.insert(ContextTag(name: name))
-            }
+            ContextTag.seedDefaults(in: modelContext)
         } else {
             ContextTag.mergeDuplicates(contextTags, in: modelContext)
         }

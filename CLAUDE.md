@@ -282,6 +282,10 @@ Views hold ViewModels as `@State private var viewModel: SomeViewModel?` and init
 
 ViewModels receive `ModelContext` via init, not environment.
 
+**`InsightsView`'s `.onAppear` must stay inside its `NavigationStack`**, on the
+root content. On the stack itself it fires on a tab switch but not on a pop, so
+deleting events in History and going back left the old counts on screen (#90).
+
 ### Sheet Dismissal
 
 **Do not use `DispatchQueue.main.asyncAfter` to time anything off a sheet. Always
@@ -628,6 +632,16 @@ The Log screen's habit card supports both tap and hold-to-log. The hold interact
 
 All visual effects are gated on `!reduceMotion` for accessibility. The glow pulse uses SwiftUI's native animation system (not manual sine computation) for smooth interpolation.
 
+### Widget refresh: one hook
+
+`ResistorApp` calls `WidgetCenter.reloadAllTimelines()` when `scenePhase` leaves
+`.active`, which covers every in-app change (#92). Don't add calls at save sites:
+a reload requested in the foreground is free, and this one already runs before
+the Home Screen is visible. Don't hang it off `NSPersistentStoreRemoteChange`
+either: the widget opens the same store, so that risks a reload loop. **Not
+covered:** watch logs that arrive by CloudKit while the phone app is in the
+background; those wait for the next reload.
+
 ### Shake to Undo
 
 Shaking the phone while the confirmation banner is up undoes the log — the same
@@ -701,7 +715,10 @@ the migration.
 legacy one exists, it copies the `.store` **and its `-shm`/`-wal` sidecars**
 across, and opens the *legacy* store in place if the copy throws — an app that
 looks empty is indistinguishable from data loss. It copies rather than moves, so
-the original stays recoverable.
+the original stays recoverable — until the user runs Delete All Data, which
+removes it along with the last JSON export (`HabitsViewModel.deleteAllData`).
+`removeLegacyStore` skips a legacy store the container has open; unlinking that
+one would lose every log made afterwards.
 
 The `-wal` is the part that's easy to miss: it holds every transaction since the
 last checkpoint, and on the real device it was 1.8 MB against a 508 KB store.
@@ -1104,13 +1121,23 @@ coexist on disk; each mode only cleans its own files.
 
 ## Open GitHub Issues
 
-Current as of 2026-08-04. Everything previously listed here (#35 icon, #37
+Current as of 2026-12-24. Everything previously listed here (#35 icon, #37
 accessibility, #47 widget, #48 haptics, #49 watch, #61/#62 Log layout, #63 icon
 and colour choices, #78 place-name suggestions, #82 blank cigarette glyph) is
 closed.
 
 - #53 — Log screen: surface multiple habits (scrollable list) to use the empty space
-- #77 — Calendar as a pattern facet: tag an event with the meeting it overlapped
+- #77 — Calendar as a pattern facet: tag an event with the meeting/appointment it overlapped
+- #94 — Log screen can't scroll: content is cut off at large text sizes or with many tags
+- #95 — Insights: white text on the selected habit pill is hard to read on light habit colours
+- #96 — History is hard to reach, and archived habits' history can't be reached at all
+- #97 — Correcting an outcome after the 5-second banner is easy to miss
+- #98 — History: a full swipe deletes an event permanently with no undo
+- #99 — Location prompt appears with no context, and a declined permission is never mentioned again
+- #100 — Notes and intensity can't be entered, but Summary still shows an Intensity column
+- #101 — Context tags can't be renamed
+- #102 — Insights: offer ranges beyond 7 and 30 days
+- #103 — App Store: add a privacy policy link in the app and publish the policy
 
 **Two of those closed without the device check they asked for**, which is worth
 knowing before trusting them:

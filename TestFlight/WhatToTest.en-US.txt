@@ -1,32 +1,33 @@
-The habit editor's icon and colour choices were too narrow to name what you're
-actually tracking. Both are wider now.
+Six fixes to things the app was showing or keeping wrongly.
 
-Icons have a search box. Leave it empty and you get the same twenty as before —
-the common case is unchanged. Type into it and you reach a much larger set:
-"coffee", "gambling", "sleep", "run", "shopping", "phone". It matches the symbol
-name and a list of synonyms, so words Apple's own naming doesn't use still find
-something.
+Context tags no longer carry over. A tag you picked before logging used to stay
+selected, so "Stressed" at 9 AM was attached to everything you logged afterwards
+until you noticed. Tags now clear as soon as a log saves. Logs you made before
+this build may carry tags you didn't mean; open the event in History to fix them.
 
-Colours went from 10 to 20, ordered warm through cool to neutral. Still mid-tone
-only — a habit colour is also chart ink on Insights, a glyph on the Log card, and
-the widget's tint, so nothing goes near white or black.
+Insights updates as soon as you come back from History. Deleting events there
+used to leave the old counts on screen until you switched tabs.
 
-Both pickers are now one piece of code, shared by the Habits editor and the Add
-Habit sheet on the Log screen. They were separate copies and only one of them
-would otherwise have got the search.
+"This Week" is now "Last 7 Days", because that is what it counted. The Summary
+further down uses calendar weeks, so the two numbers can still differ, but they
+no longer claim to be the same thing.
 
-One real bug fell out of building this. The "cigarette" icon has never existed —
-there is no cigarette symbol in SF Symbols under any name — so that tile has been
-blank since the first build, and so was the glyph on any habit that picked it. It
-now offers a smoke symbol instead, and searching "cigarette" finds it. If you
-have a habit showing no icon at all, that is why; open it and pick again.
+The "Usual time" line on the Log screen is rechecked each time you open the app.
 
-Worth checking: search a few words for something you actually track and see
-whether anything sensible comes back; confirm an empty search still shows the
-original twenty; open a habit you created earlier and confirm its icon is still
-selected in the grid; confirm the new colours look right on both a Log card and
-an Insights chart, in dark mode as well as light.
+The Home Screen widget's count refreshes when you leave the app, so logs, undos
+and deletions made in the app reach it.
 
-The useful thing to report: a word you searched that found nothing when it should
-have — that is a missing synonym and it's a one-line fix. Also any colour that
-looks wrong as a chart bar or disappears against the background in either mode.
+Delete All Data now also removes the places you named and any contact matches,
+and the default context tags are there when you start again. It also removes two
+copies that used to stay on the phone: the database from before the widget, and
+your last export. Nothing is left on the phone to recover from afterwards, so
+export first and save the file somewhere if you want to keep your history.
+
+Worth checking: pick a tag, log, and confirm the tag clears; pick a tag, switch
+habit, and confirm it stays; delete an event from History and go straight back to
+Insights; if you use the widget, log in the app and confirm the widget's number
+follows.
+
+The useful thing to report: any count that disagrees with History, and the widget
+showing an old number more than a few seconds after you leave the app. A log made
+on the watch can still take a while to reach the widget; that one is known.

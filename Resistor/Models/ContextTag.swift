@@ -18,6 +18,23 @@ final class ContextTag {
     }
 }
 
+// MARK: - Default Tags
+
+extension ContextTag {
+    /// In the order the Log screen shows them.
+    static let defaultNames = ["Stressed", "Bored", "Alone", "On Phone", "With Friends"]
+
+    /// Inserts the default tags. The caller saves.
+    static func seedDefaults(in context: ModelContext) {
+        // The Log screen sorts chips by `createdAt`, so space the dates out
+        // rather than rely on successive `Date()` calls never tying.
+        let now = Date()
+        for (index, name) in defaultNames.enumerated() {
+            context.insert(ContextTag(name: name, createdAt: now.addingTimeInterval(Double(index) / 1000)))
+        }
+    }
+}
+
 // MARK: - Duplicate Repair
 
 extension ContextTag {

@@ -1,8 +1,11 @@
 import SwiftUI
 import SwiftData
+import WidgetKit
 
 @main
 struct ResistorApp: App {
+    @Environment(\.scenePhase) private var scenePhase
+
     var sharedModelContainer: ModelContainer = {
         #if DEBUG
         // UI-test screenshot runs use a clean in-memory store seeded with
@@ -40,6 +43,13 @@ struct ResistorApp: App {
                 .preferredColorScheme(forcedColorScheme)
         }
         .modelContainer(sharedModelContainer)
+        // The one place the app refreshes the widget. Leaving `.active` comes
+        // after any in-app change and before the Home Screen is visible, and a
+        // reload requested while still in the foreground doesn't count against
+        // the widget's refresh budget.
+        .onChange(of: scenePhase) { oldPhase, _ in
+            if oldPhase == .active { WidgetCenter.shared.reloadAllTimelines() }
+        }
     }
 
     /// Forces a color scheme only during UI-test screenshot runs (see

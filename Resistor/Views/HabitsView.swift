@@ -96,10 +96,10 @@ struct HabitsView: View {
         .alert("Delete all data?", isPresented: $showDeleteAllConfirmation) {
             Button("Cancel", role: .cancel) { }
             Button("Delete Everything", role: .destructive) {
-                deleteAllData()
+                viewModel?.deleteAllData()
             }
         } message: {
-            Text("This removes all habits, events, and settings. This cannot be undone.")
+            Text("This removes all habits, events, saved places, contact matches, and settings. This cannot be undone.")
         }
         .sheet(isPresented: $showExportSheet) {
             if let url = exportURL {
@@ -419,23 +419,6 @@ struct HabitsView: View {
             showExportSheet = true
         } catch {
             print("Failed to export data: \(error)")
-        }
-    }
-
-    private func deleteAllData() {
-        do {
-            try modelContext.delete(model: TemptationEvent.self)
-            try modelContext.delete(model: Habit.self)
-            try modelContext.delete(model: ContextTag.self)
-            try modelContext.delete(model: UserSettings.self)
-
-            let newSettings = UserSettings()
-            modelContext.insert(newSettings)
-            try modelContext.save()
-
-            viewModel?.fetchHabits()
-        } catch {
-            print("Failed to delete all data: \(error)")
         }
     }
 

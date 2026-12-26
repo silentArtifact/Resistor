@@ -188,6 +188,53 @@ final class HabitsViewModel {
         habitToDelete = nil
         showDeleteConfirmation = false
     }
+
+    /// Deletes every model in `SharedModelContainer.schema`, across both stores.
+    /// A new model has to be added here too, or it survives "Delete All Data".
+    ///
+    /// Also removes the two copies of that data kept outside the stores: the
+    /// pre-App-Group database and the last export. Tests must pass their own
+    /// URLs, or they delete the simulator's real files.
+    func deleteAllData(
+        legacyStore: URL? = SharedModelContainer.legacyStoreURL,
+        exportFile: URL = DataExporter.tempFileURL
+    ) {
+        do {
+            try modelContext.delete(model: TemptationEvent.self)
+            try modelContext.delete(model: Habit.self)
+            try modelContext.delete(model: ContextTag.self)
+            try modelContext.delete(model: UserSettings.self)
+            try modelContext.delete(model: Place.self)
+            try modelContext.delete(model: ContactPlace.self)
+
+            modelContext.insert(UserSettings())
+            // `ContentView` seeds these only at launch, and onboarding follows
+            // this without one.
+            ContextTag.seedDefaults(in: modelContext)
+            try modelContext.save()
+
+            fetchHabits()
+        } catch {
+            print("Failed to delete all data: \(error)")
+            return
+        }
+
+        // Only once the wipe has saved: until then the old store is a backup.
+        do {
+            if let legacyStore {
+                try SharedModelContainer.removeLegacyStore(at: legacyStore, notOpenIn: modelContext.container)
+            }
+        } catch {
+            print("Failed to remove the legacy store: \(error)")
+        }
+        do {
+            if FileManager.default.fileExists(atPath: exportFile.path) {
+                try FileManager.default.removeItem(at: exportFile)
+            }
+        } catch {
+            print("Failed to remove the last export: \(error)")
+        }
+    }
 }
 
 // MARK: - Available Colors and Icons

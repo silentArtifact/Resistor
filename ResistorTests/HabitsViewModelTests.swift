@@ -310,6 +310,166 @@ final class HabitsViewModelTests: XCTestCase {
         XCTAssertEqual(vm.habits.count, 1)
     }
 
+    // MARK: - Delete All Data (issue #89)
+
+    func testDeleteAllDataLeavesOnlyFreshSettingsAndDefaultTags() throws {
+        try seedEveryModel(in: context)
+        try assertEveryModelIsSeeded(in: ModelContext(container))
+
+        let vm = HabitsViewModel(modelContext: context)
+        XCTAssertEqual(vm.habits.count, 1)
+        vm.deleteAllData(legacyStore: nil, exportFile: missingFile)
+
+        XCTAssertTrue(vm.habits.isEmpty, "the list must refetch, not keep showing deleted habits")
+        // A second context reads only what was saved, so a wipe left pending in
+        // the first one fails here.
+        try assertOnlyFreshSettingsAndDefaultTags(in: ModelContext(container))
+    }
+
+    /// The same wipe over the split the app ships with: the user's data in one
+    /// store, the contact cache in another. The store is then reopened, because
+    /// "deleted" has to mean gone from the disk and not just from memory.
+    func testDeleteAllDataClearsBothStoresOnDisk() throws {
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+
+        try autoreleasepool {
+            let context = ModelContext(try makeSplitContainer(in: directory))
+            try seedEveryModel(in: context)
+        }
+        try autoreleasepool {
+            let context = ModelContext(try makeSplitContainer(in: directory))
+            try assertEveryModelIsSeeded(in: context)
+            HabitsViewModel(modelContext: context).deleteAllData(legacyStore: nil, exportFile: missingFile)
+        }
+
+        let reopened = ModelContext(try makeSplitContainer(in: directory))
+        try assertOnlyFreshSettingsAndDefaultTags(in: reopened)
+    }
+
+    /// Two copies of the data live outside the stores: the database the app used
+    /// before the App Group, and the last export.
+    func testDeleteAllDataRemovesTheLegacyStoreAndTheLastExport() throws {
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+
+        let legacy = directory.appendingPathComponent("default.store")
+        let export = directory.appendingPathComponent("resistor-export.json")
+        let bystander = directory.appendingPathComponent("Resistor.store")
+        for path in [legacy.path, legacy.path + "-shm", legacy.path + "-wal", export.path, bystander.path] {
+            try "data".write(toFile: path, atomically: true, encoding: .utf8)
+        }
+
+        HabitsViewModel(modelContext: context).deleteAllData(legacyStore: legacy, exportFile: export)
+
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: directory.path), ["Resistor.store"])
+    }
+
+    /// When the App Group copy fails, the app runs on the legacy store in place.
+    /// It must be emptied, never unlinked: later logs would go to a file that no
+    /// longer exists.
+    func testDeleteAllDataKeepsALegacyStoreThatIsInUse() throws {
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let live = directory.appendingPathComponent("Resistor.store")
+
+        try autoreleasepool {
+            let context = ModelContext(try makeSplitContainer(in: directory))
+            try seedEveryModel(in: context)
+            HabitsViewModel(modelContext: context).deleteAllData(legacyStore: live, exportFile: missingFile)
+            XCTAssertTrue(FileManager.default.fileExists(atPath: live.path))
+
+            context.insert(TestHelpers.makeHabit(name: "Logged afterwards"))
+            try context.save()
+        }
+
+        let reopened = ModelContext(try makeSplitContainer(in: directory))
+        XCTAssertEqual(try reopened.fetch(FetchDescriptor<Habit>()).map(\.name), ["Logged afterwards"])
+        XCTAssertEqual(try reopened.fetchCount(FetchDescriptor<TemptationEvent>()), 0)
+    }
+
+    /// Stands in for the export where a test isn't about it, so the wipe never
+    /// reaches the simulator's real files.
+    private var missingFile: URL {
+        FileManager.default.temporaryDirectory.appendingPathComponent("no-such-export.json")
+    }
+
+    /// `SharedModelContainer.makeContainer()`'s two configurations, without
+    /// CloudKit and in a directory of the test's own.
+    private func makeSplitContainer(in directory: URL) throws -> ModelContainer {
+        try ModelContainer(
+            for: SharedModelContainer.schema,
+            configurations: [
+                ModelConfiguration(
+                    schema: SharedModelContainer.cloudSchema,
+                    url: directory.appendingPathComponent("Resistor.store"),
+                    cloudKitDatabase: .none
+                ),
+                ModelConfiguration(
+                    "ContactPlaces",
+                    schema: SharedModelContainer.localSchema,
+                    url: directory.appendingPathComponent("ContactPlaces.store"),
+                    cloudKitDatabase: .none
+                )
+            ]
+        )
+    }
+
+    /// At least one row of all six models. The tags are one default and one the
+    /// user made, and there are two settings rows, because CloudKit can deliver a
+    /// duplicate and the wipe has to clear both.
+    private func seedEveryModel(in context: ModelContext) throws {
+        let habit = TestHelpers.makeHabit(name: "Smoking")
+        context.insert(habit)
+        for _ in 0..<3 {
+            context.insert(TestHelpers.makeEvent(habit: habit, contextTags: ["Bored"]))
+        }
+        context.insert(Place(name: "Home", latitude: 37.7749, longitude: -122.4194))
+        context.insert(ContactPlace(name: "Dana", latitude: 37.7749, longitude: -122.4194))
+        context.insert(ContextTag(name: "Bored"))
+        context.insert(ContextTag(name: "After work"))
+        for _ in 0..<2 {
+            let settings = UserSettings()
+            settings.hasCompletedOnboarding = true
+            context.insert(settings)
+        }
+        try context.save()
+    }
+
+    /// Guards the tests above against passing over a store that was empty anyway.
+    private func assertEveryModelIsSeeded(in context: ModelContext, line: UInt = #line) throws {
+        XCTAssertEqual(try context.fetchCount(FetchDescriptor<Habit>()), 1, line: line)
+        XCTAssertEqual(try context.fetchCount(FetchDescriptor<TemptationEvent>()), 3, line: line)
+        XCTAssertEqual(try context.fetchCount(FetchDescriptor<Place>()), 1, line: line)
+        XCTAssertEqual(try context.fetchCount(FetchDescriptor<ContactPlace>()), 1, line: line)
+        XCTAssertEqual(try context.fetchCount(FetchDescriptor<ContextTag>()), 2, line: line)
+        XCTAssertEqual(try context.fetchCount(FetchDescriptor<UserSettings>()), 2, line: line)
+    }
+
+    private func assertOnlyFreshSettingsAndDefaultTags(in context: ModelContext, line: UInt = #line) throws {
+        XCTAssertEqual(try context.fetchCount(FetchDescriptor<Habit>()), 0, "habits survived", line: line)
+        XCTAssertEqual(try context.fetchCount(FetchDescriptor<TemptationEvent>()), 0, "events survived", line: line)
+        XCTAssertEqual(try context.fetchCount(FetchDescriptor<Place>()), 0, "saved places survived", line: line)
+        XCTAssertEqual(try context.fetchCount(FetchDescriptor<ContactPlace>()), 0,
+                       "contact matches survived", line: line)
+
+        let settings = try context.fetch(FetchDescriptor<UserSettings>())
+        XCTAssertEqual(settings.map(\.hasCompletedOnboarding), [false],
+                       "exactly one settings row, with onboarding not completed", line: line)
+
+        // createdAt order is the order the Log screen shows the chips in.
+        let tags = try context.fetch(FetchDescriptor<ContextTag>(sortBy: [SortDescriptor(\.createdAt)]))
+        XCTAssertFalse(ContextTag.defaultNames.isEmpty, line: line)
+        XCTAssertEqual(tags.map(\.name), ContextTag.defaultNames,
+                       "exactly the default tags, in their own order", line: line)
+    }
+
     // MARK: - Archive/Unarchive
 
     func testArchiveHabit() throws {
