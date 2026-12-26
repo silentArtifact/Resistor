@@ -177,8 +177,9 @@ enum SharedModelContainer {
     ///
     /// Copies rather than moves, deliberately. The original stays where it is,
     /// so a migration that goes wrong costs disk space instead of the user's
-    /// history, and the old file remains available to recover by hand. Only the
-    /// copy is ever opened, so the leftover is inert.
+    /// history, and the old file remains available to recover by hand until the
+    /// user runs Delete All Data (`removeLegacyStore`). Only the copy is ever
+    /// opened, so the leftover is inert.
     ///
     /// ponytail: a plain file copy, not the sqlite3 backup API. Correct because
     /// this runs before the container opens the store, so nothing on this device
@@ -205,6 +206,24 @@ enum SharedModelContainer {
                 try? fileManager.removeItem(at: URL(fileURLWithPath: destination.path + suffix))
             }
             throw error
+        }
+    }
+
+    /// Deletes the copy `migrateStore` left behind, for Delete All Data.
+    ///
+    /// Does nothing when `container` has that store open, which is what happens
+    /// when the migration failed (`resolvedStoreURL`) or there is no App Group.
+    /// The wipe has already emptied it through SwiftData by then, and unlinking a
+    /// database SQLite still holds open would lose whatever is logged next.
+    static func removeLegacyStore(at legacy: URL, notOpenIn container: ModelContainer) throws {
+        let path = legacy.resolvingSymlinksInPath().path
+        guard !container.configurations.contains(where: {
+            $0.url.resolvingSymlinksInPath().path == path
+        }) else { return }
+
+        let fileManager = FileManager.default
+        for suffix in storeFileSuffixes where fileManager.fileExists(atPath: legacy.path + suffix) {
+            try fileManager.removeItem(atPath: legacy.path + suffix)
         }
     }
 }

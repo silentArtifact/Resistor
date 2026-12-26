@@ -91,16 +91,10 @@ final class OnboardingGatingTests: XCTestCase {
         _ = vm.createFirstHabit()
         XCTAssertFalse(try needsOnboarding())
 
-        // Reproduce HabitsView.deleteAllData(): wipe everything, then insert a
-        // fresh default UserSettings (hasCompletedOnboarding == false).
-        // (ContextTag is omitted here only because the shared test ModelContainer
-        // schema doesn't register it; the gate-reopen behavior depends on the
-        // UserSettings reset, which is fully exercised below.)
-        try context.delete(model: TemptationEvent.self)
-        try context.delete(model: Habit.self)
-        try context.delete(model: UserSettings.self)
-        context.insert(UserSettings())
-        try context.save()
+        HabitsViewModel(modelContext: context).deleteAllData(
+            legacyStore: nil,
+            exportFile: FileManager.default.temporaryDirectory.appendingPathComponent("no-such-export.json")
+        )
 
         XCTAssertTrue(try needsOnboarding(),
                       "Onboarding must reappear after Delete All Data")

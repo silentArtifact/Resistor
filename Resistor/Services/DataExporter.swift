@@ -46,10 +46,15 @@ enum DataExporter {
         return try JSONSerialization.data(withJSONObject: exportData, options: [.prettyPrinted, .sortedKeys])
     }
 
+    /// Where an export is written for the share sheet. It stays there afterwards,
+    /// until the next export, Delete All Data, or iOS clearing the directory.
+    static var tempFileURL: URL {
+        FileManager.default.temporaryDirectory.appendingPathComponent("resistor-export.json")
+    }
+
     /// Write export data to a temporary file and return the URL.
     static func writeToTempFile(_ data: Data) throws -> URL {
-        let tempDir = FileManager.default.temporaryDirectory
-        let fileURL = tempDir.appendingPathComponent("resistor-export.json")
+        let fileURL = tempFileURL
         try data.write(to: fileURL)
         return fileURL
     }

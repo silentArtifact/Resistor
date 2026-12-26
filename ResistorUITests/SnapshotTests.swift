@@ -453,6 +453,175 @@ final class SnapshotTests: XCTestCase {
         app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Reorder \(habit)")).firstMatch
     }
 
+    // MARK: - Context tag selection (issue #88)
+
+    /// A chip describes the moment being logged, so a log spends it. Left
+    /// selected, one "Stressed" silently attaches to every later log and feeds
+    /// the Patterns card a trigger the user never recorded.
+    func testContextTagIsDeselectedAfterLogging() {
+        continueAfterFailure = false
+        let app = launchSeededApp()
+        let card = app.buttons["Log temptation for Sugar"]
+        let countBefore = card.value as? String
+        let chip = selectContextChip(app, "Stressed")
+
+        card.tap()
+
+        // The card's own count, not the banner: the banner is gone after 5s,
+        // which a slow runner can miss. Without this check, a tap that never
+        // logged would be reported as a chip that was never cleared.
+        XCTAssertTrue(wait(until: { (card.value as? String) != countBefore }),
+                      "the tap did not log: the card still says \(countBefore ?? "nothing")")
+        XCTAssertTrue(wait(until: { !chip.isSelected }),
+                      "the context chip is still selected after a log, so it would attach to the next one")
+    }
+
+    /// The other half of the rule: switching habit is not a log. Tags describe
+    /// the moment rather than the habit, so choosing the context first and the
+    /// habit second must not lose it. This passed before #88 was fixed; it is
+    /// here to stop that fix clearing too much.
+    func testContextTagSurvivesSwitchingHabitBeforeLogging() {
+        continueAfterFailure = false
+        let app = launchSeededApp()
+        let chip = selectContextChip(app, "Stressed")
+
+        app.buttons["Next habit"].tap()
+        XCTAssertTrue(app.buttons["Log temptation for Doomscrolling"].waitForExistence(timeout: 20),
+                      "the chevron did not switch habit")
+        XCTAssertTrue(app.buttons["Log temptation for Sugar"].waitForNonExistence(timeout: 20),
+                      "the previous habit's card never left, so the switch has not settled")
+
+        XCTAssertTrue(chip.isSelected, "switching habit before logging must keep the chosen context")
+    }
+
+    // MARK: - Insights after a pop (issue #90)
+
+    /// Deleting in History and going back must update Insights. The refresh used
+    /// to hang off an `onAppear` outside the `NavigationStack`, which doesn't fire
+    /// on a pop, so the old count stayed until the user switched tabs. This test
+    /// therefore must not switch tabs after the delete.
+    func testInsightsCountDropsAfterDeletingInHistory() {
+        continueAfterFailure = false
+        let app = launchSeededApp()
+        app.tabBars.buttons["Insights"].tap()
+        XCTAssertTrue(app.navigationBars["Insights"].waitForExistence(timeout: 20))
+        XCTAssertTrue(insightsCountCard(app).waitForExistence(timeout: 20),
+                      "no \"Last 7 Days\" count card on Insights")
+        guard let before = insightsCount(app) else {
+            return XCTFail("could not read a count from \"\(insightsCountCard(app).label)\"")
+        }
+
+        let history = app.buttons["View History"]
+        for _ in 0..<10 where !history.isHittable {
+            app.scrollViews.firstMatch.swipeUp()
+        }
+        history.tap()
+        XCTAssertTrue(app.navigationBars["Sugar History"].waitForExistence(timeout: 20), "History did not open")
+
+        deleteNewestHistoryEvent(app)
+
+        app.navigationBars["Sugar History"].buttons.firstMatch.tap()
+        XCTAssertTrue(app.navigationBars["Insights"].waitForExistence(timeout: 20), "did not return to Insights")
+
+        _ = wait(until: { self.insightsCount(app) == before - 1 })
+        XCTAssertEqual(insightsCount(app), before - 1,
+                       "Insights must drop by one after a delete in History, without a tab switch")
+    }
+
+    /// Swipes the newest event open and taps Delete. The seed puts two events on
+    /// today, so the newest is always inside the last 7 days.
+    ///
+    /// The swipe is only the way in, so it is retried and nothing is asserted on
+    /// it alone: the Delete button has to appear and the row has to go before the
+    /// caller may blame Insights. `.slow`, because a fast swipe can run far enough
+    /// to fire Delete by itself.
+    private func deleteNewestHistoryEvent(_ app: XCUIApplication) {
+        // Cell 0 is the newest day's header; its events follow.
+        let row = app.cells.element(boundBy: 1)
+        XCTAssertTrue(row.waitForExistence(timeout: 20), "History shows no events")
+        let rowsBefore = newestDayRowCount(app)
+        XCTAssertGreaterThan(rowsBefore, 0, "no event rows under the newest day")
+
+        let delete = app.buttons["Delete"]
+        for _ in 0..<3 where !delete.exists {
+            // Never swipe again if a row has already gone: that would delete two.
+            guard newestDayRowCount(app) == rowsBefore else { break }
+            row.swipeLeft(velocity: .slow)
+            _ = delete.waitForExistence(timeout: 5)
+        }
+        XCTAssertTrue(delete.exists, "swiping the row never revealed Delete")
+        delete.tap()
+
+        XCTAssertTrue(wait(until: { !delete.exists && self.newestDayRowCount(app) == rowsBefore - 1 }),
+                      "tapping Delete did not remove exactly one row")
+    }
+
+    /// Event rows under the first date header. Counted per day because the list
+    /// is lazy: over the whole screen, a deleted row is replaced by one scrolling
+    /// in and the total need not change.
+    ///
+    /// Sorted by position, not taken in tree order: the two agree when the list
+    /// first draws, but UIKit reshuffles the cells after a delete. Headers are the
+    /// cells with no button in them.
+    private func newestDayRowCount(_ app: XCUIApplication) -> Int {
+        func all(_ type: XCUIElement.ElementType, in root: XCUIElementSnapshot) -> [XCUIElementSnapshot] {
+            root.children.flatMap { ($0.elementType == type ? [$0] : []) + all(type, in: $0) }
+        }
+        guard let list = try? app.collectionViews.firstMatch.snapshot() else { return 0 }
+        return all(.cell, in: list)
+            .sorted { $0.frame.minY < $1.frame.minY }
+            .dropFirst()
+            .prefix { !all(.button, in: $0).isEmpty }
+            .count
+    }
+
+    /// The card is one combined element, "Last 7 Days, 9, temptations". The comma
+    /// keeps its child title out of the match.
+    private func insightsCountCard(_ app: XCUIApplication) -> XCUIElement {
+        app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Last 7 Days,")).firstMatch
+    }
+
+    private func insightsCount(_ app: XCUIApplication) -> Int? {
+        let parts = insightsCountCard(app).label.components(separatedBy: ", ")
+        return parts.count > 1 ? Int(parts[1]) : nil
+    }
+
+    // MARK: - Assertion-test helpers
+
+    /// Launches on the seeded Log screen. The waits in these tests are long on
+    /// purpose: they return as soon as the condition holds, and a cold simulator
+    /// spends several seconds on the first launch and its location prompt.
+    private func launchSeededApp() -> XCUIApplication {
+        let app = XCUIApplication()
+        app.launchArguments += ["-uiTestMode"]
+        app.launch()
+        XCTAssertTrue(app.buttons["Log temptation for Sugar"].waitForExistence(timeout: 30),
+                      "seeded habit card not found")
+        return app
+    }
+
+    /// Selects a chip and proves it took, so a later "not selected" can't come
+    /// from a chip that never was.
+    private func selectContextChip(_ app: XCUIApplication, _ name: String) -> XCUIElement {
+        let chip = app.buttons[name]
+        XCTAssertTrue(chip.waitForExistence(timeout: 20), "context chip \(name) not found")
+        XCTAssertFalse(chip.isSelected, "context chip \(name) should start unselected")
+        chip.tap()
+        XCTAssertTrue(wait(until: { chip.isSelected }), "tapping the \(name) chip did not select it")
+        return chip
+    }
+
+    /// Polls until `condition` holds, checking at least twice however slow a
+    /// single check is.
+    private func wait(until condition: () -> Bool, timeout: TimeInterval = 20) -> Bool {
+        let deadline = Date().addingTimeInterval(timeout)
+        repeat {
+            if condition() { return true }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.25))
+        } while Date() < deadline
+        return condition()
+    }
+
     private func snapshot(_ app: XCUIApplication, name: String) {
         let screenshot = XCUIScreen.main.screenshot()
         let attachment = XCTAttachment(screenshot: screenshot)

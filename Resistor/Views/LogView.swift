@@ -4,6 +4,7 @@ import SwiftData
 struct LogView: View {
     @Environment(\.modelContext) private var modelContext
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.scenePhase) private var scenePhase
     @Query(filter: #Predicate<Habit> { !$0.isArchived }) private var habits: [Habit]
     @Query private var userSettings: [UserSettings]
 
@@ -42,6 +43,9 @@ struct LogView: View {
         // would claim a log that didn't happen and its Undo could delete a
         // previously logged event.
         guard vm.logTemptation(contextTags: Array(tagsToLog)) else { return }
+        // Tags describe this moment, so they must not carry into the next log.
+        // Only after a save: a failed one keeps the selection for the retry.
+        selectedTagNames = []
         vm.triggerConfirmation()
         // The confirmation banner is a transient visual; VoiceOver won't read it
         // on its own, so post an explicit announcement of the result.
@@ -191,6 +195,11 @@ struct LogView: View {
             } else {
                 viewModel?.fetchHabits()
             }
+        }
+        // `onAppear` doesn't fire on a return to the foreground, and the "Usual
+        // time" heads-up is only true for the hour it was computed in.
+        .onChange(of: scenePhase) { _, newPhase in
+            if newPhase == .active { viewModel?.fetchHabits() }
         }
     }
 

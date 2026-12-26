@@ -203,7 +203,10 @@ same `cachedEventsInRange` the overview does.
 Context tags are user-defined and managed via the `ContextTag` SwiftData model. Tags are displayed as selectable chips directly on the Log screen (pre-selected before logging), rather than in a post-log sheet.
 
 1. Before logging, user optionally selects context tag chips on the Log screen.
-2. On log, selected tags are attached to the event immediately.
+2. On log, selected tags are attached to the event immediately, and the selection
+   clears once the event has saved. Tags describe one moment, so they never carry
+   into the next log. A failed save keeps the selection, and so does switching
+   habits before logging.
 3. Tag names stored as raw strings in `TemptationEvent.contextTags`.
 4. Users create/delete tags from the Habits & Settings screen.
 
@@ -267,10 +270,10 @@ Edge cases:
   invocations for the same widget so one physical tap yields exactly one event.
   A user who genuinely taps twice (two urges) gets two events — that is correct.
 - **Stale count between refreshes:** the at-rest count is a timeline snapshot and
-  may lag reality (e.g. after an in-app log, or a log from another device syncing
-  in). The count is a convenience indicator, not a source of truth; it reconciles
-  on the next timeline reload (after a widget tap, or WidgetKit's normal refresh
-  cadence). The count is never used to make a logging decision, so staleness is
+  may lag reality (e.g. a log from another device syncing in while the app is in
+  the background). The count is a convenience indicator, not a source of truth; it
+  reconciles on the next timeline reload (after a widget tap, when the app leaves
+  the foreground, or on WidgetKit's normal refresh cadence). The count is never used to make a logging decision, so staleness is
   cosmetic, never a correctness risk.
 
 ### Flow 6: Watch Quick-Log (Apple Watch, wrist-native one-tap log)
@@ -811,7 +814,8 @@ between them reads the selected range.
 - **Patterns** — multi-axis trigger findings. Sits *above* the picker because it
   is not scoped by it (see Patterns Card below)
 - **Time range picker** — segmented, "7 Days" / "30 Days"
-- **Summary stats** — 2×2 grid: "This Week"/"This Month" (count), "vs Previous"
+- **Summary stats** — 2×2 grid: "Last 7 Days"/"Last 30 Days" (count; a rolling
+  window, unlike Summary's calendar weeks and months), "vs Previous"
   (change), "Peak Time", "Peak Day". No Top Location card: the Top Locations
   chart below already names the same place and two more behind it
 - **Outcomes** — stacked bar + "{n}% resisted"
@@ -1699,8 +1703,10 @@ is normal). So this state **keeps the `Button(intent:)`** but cannot show a real
 - `LogResistedIntent.perform()` writes one `TemptationEvent` (`outcome = "resisted"`,
   `intensity = nil`, `contextTags = []`, `habit` = the bound habit) to the shared
   container, `try? save()`, then calls
-  `WidgetCenter.shared.reloadTimelines(ofKind: "QuickLogWidget")` (or reload all) so
-  the widget re-renders with the incremented count.
+  `WidgetCenter.shared.reloadTimelines(ofKind: ResistorWidget.kind)`
+  (`"ResistorQuickLogWidget"`) so the widget re-renders with the incremented count.
+- **In-app changes** (log, undo, delete, rename, archive) reload the widget from one
+  place: `ResistorApp` calls `reloadAllTimelines()` when the scene leaves `.active`.
 - **Debounce (UC-W5):** the intent records the last-fire timestamp per widget
   configuration (e.g. in the App Group `UserDefaults` keyed by the habit ID) and
   ignores a second fire within ~800ms of the same configuration, so an accidental
@@ -2629,7 +2635,7 @@ User-defined. Managed via the `ContextTag` SwiftData model. Users create and del
 - Time range picker: "7 Days" / "30 Days" (accessibility label "Time Range")
 - Card titles: "Patterns", "Outcomes", "Daily Trend", "Time of Day", "Day of Week", "Top Locations", "Intensity Trend", "Summary"
 - Time of Day title while a period is expanded: "Time of Day · {Period}"
-- Stat cards: "This Week" / "This Month" with subtitle "temptations"; "vs Previous" with subtitle "+{n}%" / "-{n}%" / "no change"; "Peak Time"; "Peak Day"
+- Stat cards: "Last 7 Days" / "Last 30 Days" with subtitle "temptations"; "vs Previous" with subtitle "+{n}%" / "-{n}%" / "no change"; "Peak Time"; "Peak Day"
 - **"Peak Time" and "Peak Day" carry no subtitle.** "of day" and "of week" restated the title in smaller type; `StatCard.subtitle` is optional for exactly this. "temptations" and "+{n}%" stay — those are a unit and a figure.
 - Outcomes accessory: "{n}% resisted"; empty: "No events in this period"
 - Intensity Trend accessory: "Avg {x.x}"
@@ -2660,7 +2666,7 @@ User-defined. Managed via the `ContextTag` SwiftData model. Users create and del
 - Settings: "Accent Color". **No context-prompt toggle** — `UserSettings.showContextPrompt` still exists on the model and is merged by `mergeDuplicates`, but nothing reads or sets it (context is now inline chips on the Log screen)
 - Context Tags: tags listed by name, swipe to delete; new-tag field placeholder "Add a tag"
 - Data: "Export Data", "Delete All Data"
-- Delete-all alert: "Delete all data?" / "This removes all habits, events, and settings. This cannot be undone." / "Cancel" / "Delete Everything"
+- Delete-all alert: "Delete all data?" / "This removes all habits, events, saved places, contact matches, and settings. This cannot be undone." / "Cancel" / "Delete Everything"
 - Tip Jar: header "Tip Jar"; "Leave a Tip" + `product.displayPrice`; footer "Tips help support development. Completely optional."; after purchase "Thank you."
 - Habit form sheet: "New Habit" / "Edit Habit"; "Habit name", "Description (optional)"; sections "Color", "Icon", "Preview"; "Cancel" / "Save"
 
@@ -2748,7 +2754,7 @@ JSON only (no CSV). Triggered from Settings.
 
 - **Single event:** Swipe-to-delete in History. Immediate, no confirmation.
 - **Single habit:** Swipe-to-delete in Habits. Confirmation required. Deletes all child events.
-- **All data:** "Delete All Data" in Settings. Confirmation required. Resets to onboarding state.
+- **All data:** "Delete All Data" in Settings. Confirmation required. Deletes habits, events, context tags, saved places, contact matches, and settings, then restores the default context tags. Also removes two on-device copies: the database kept from before the widget, and the last JSON export. Resets to onboarding state.
 - **Archive vs Delete:** Archive hides habit, preserves events, reversible. Delete is permanent.
 
 ### iCloud Sync Details

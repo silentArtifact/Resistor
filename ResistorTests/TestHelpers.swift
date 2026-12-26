@@ -7,7 +7,11 @@ enum TestHelpers {
     @MainActor
     static func makeModelContainer() throws -> ModelContainer {
         let schema = Schema([Habit.self, TemptationEvent.self, UserSettings.self, Place.self, ContextTag.self, ContactPlace.self])
-        let config = ModelConfiguration(schema: schema, isStoredInMemoryOnly: true)
+        // Named, or saving a `ContactPlace` can crash with "Can't assign an object
+        // to a store that does not contain the object's entity". Seen when this is
+        // the first container a run opens; probably a clash with the host app's
+        // own unnamed configuration, which leaves `ContactPlace` out.
+        let config = ModelConfiguration("Tests", schema: schema, isStoredInMemoryOnly: true)
         return try ModelContainer(for: schema, configurations: [config])
     }
 

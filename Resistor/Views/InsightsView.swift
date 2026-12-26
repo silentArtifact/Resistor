@@ -13,6 +13,7 @@ struct InsightsView: View {
     @State private var expandedPeriod: TimeOfDayPeriod?
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
         NavigationStack {
@@ -28,13 +29,21 @@ struct InsightsView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(Color(.systemGroupedBackground))
             .navigationTitle("Insights")
-        }
-        .onAppear {
-            if viewModel == nil {
-                viewModel = InsightsViewModel(modelContext: modelContext)
-            } else {
-                viewModel?.fetchHabits()
+            // Must stay inside the NavigationStack. On the stack itself it fires
+            // on a tab switch but not on a pop, so deleting events in History
+            // and going back left the old counts on screen.
+            .onAppear {
+                if viewModel == nil {
+                    viewModel = InsightsViewModel(modelContext: modelContext)
+                } else {
+                    viewModel?.fetchHabits()
+                }
             }
+        }
+        // The day ranges are relative to today, which can change while the app
+        // is in the background.
+        .onChange(of: scenePhase) { _, newPhase in
+            if newPhase == .active { viewModel?.fetchHabits() }
         }
     }
 
@@ -370,7 +379,9 @@ struct InsightsView: View {
             HStack(spacing: 12) {
                 // Total this period
                 StatCard(
-                    title: "This \(vm.selectedTimeRange == .week ? "Week" : "Month")",
+                    // Not "This Week": this is a rolling window, while Summary
+                    // below counts calendar weeks and months.
+                    title: "Last \(vm.selectedTimeRange.days) Days",
                     value: "\(vm.totalEventsInRange)",
                     subtitle: "temptations"
                 )
